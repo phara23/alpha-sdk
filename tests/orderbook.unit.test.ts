@@ -1,7 +1,7 @@
 import algosdk from 'algosdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getOpenOrders, getOrderbook } from '../src/modules/orderbook.js';
+import { getOpenOrders, getOrderbook, getWalletOrdersFromApi } from '../src/modules/orderbook.js';
 import type { AlphaClientConfig } from '../src/types.js';
 
 const encodeUintState = (key: string, value: number) => ({
@@ -33,6 +33,28 @@ const createConfig = (): AlphaClientConfig => {
 describe('orderbook module', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('reports a second-page wallet orders failure with the API key redacted', async () => {
+    const config = { ...createConfig(), apiKey: 'test-api-key', apiBaseUrl: 'https://example.com/api' };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ orders: [], hasMore: true, nextCursor: 'next-page' }))
+      .mockResolvedValueOnce(new Response(`Upstream rejected ${config.apiKey}`, {
+        status: 502,
+        statusText: 'Bad Gateway',
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getWalletOrdersFromApi(config, config.activeAddress)).rejects.toMatchObject({
+      message: 'Alpha API error 502 Bad Gateway on /get-wallet-orders (page 2): Upstream rejected [redacted]',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      `${config.apiBaseUrl}/get-wallet-orders?wallet=${config.activeAddress}&limit=300&cursor=next-page`,
+      { headers: { 'x-api-key': config.apiKey } },
+    );
   });
 
   it('rejects asset IDs before scanning escrow apps', async () => {

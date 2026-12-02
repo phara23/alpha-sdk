@@ -600,7 +600,11 @@ const market = await client.getMarketFromApi('uuid-here');
 
 #### `getRewardMarkets()`
 
-Fetches all markets with USDC or ALPHA liquidity reward pools, including rewarded child outcomes. Requires `apiKey`. `client.getRewardMarkets()` returns `Market[]`. The standalone function supports the same read without a wallet or signer:
+Fetches all markets with USDC or ALPHA liquidity reward pools, including rewarded child outcomes. It requests up to 300 markets per page from the platform catalog and follows `lastEvaluatedKey`.
+
+When calling `/get-live-markets-cached` directly, use a maximum `limit` of 300. The API clamps larger values, and pages can be shorter than the requested limit. Always follow `lastEvaluatedKey` until it is absent.
+
+`client.getRewardMarkets()` returns `Market[]` and requires `apiKey`. The standalone function also requires `apiKey` and works without a wallet or signer.
 
 ```typescript
 import { getRewardMarkets, type AlphaLpRewards } from '@alpha-arcade/sdk';
