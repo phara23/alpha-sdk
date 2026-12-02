@@ -8,6 +8,7 @@ import type {
   OpenOrder,
   RoutedOrderbookResponse,
 } from '../types.js';
+import { createApiPageError } from '../utils/api.js';
 import { decodeGlobalState } from '../utils/state.js';
 import { DEFAULT_API_BASE_URL } from '../constants.js';
 
@@ -358,21 +359,24 @@ export const getWalletOrdersFromApi = async (config: AlphaClientConfig, walletAd
   }
 
   const baseUrl = config.apiBaseUrl ?? DEFAULT_API_BASE_URL;
+  const path = '/get-wallet-orders';
   const allOrders: OpenOrder[] = [];
   let cursor: string | undefined;
   let hasMore = true;
+  let page = 0;
 
   while (hasMore) {
+    page += 1;
     const params = new URLSearchParams({ wallet: walletAddress, limit: '300' });
     if (cursor) {
       params.set('cursor', cursor);
     }
 
-    const url = `${baseUrl}/get-wallet-orders?${params.toString()}`;
+    const url = `${baseUrl}${path}?${params.toString()}`;
     const response = await fetch(url, { headers: { 'x-api-key': config.apiKey } });
 
     if (!response.ok) {
-      throw new Error(`Alpha API error: ${response.status} ${response.statusText}`);
+      throw await createApiPageError(response, path, page, config.apiKey);
     }
 
     const data = await response.json();

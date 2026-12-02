@@ -1,7 +1,10 @@
 import * as algosdk from 'algosdk';
 import type { AlphaClientConfig, AlphaLpRewards, Market, MarketGlobalState, MarketOption } from '../types.js';
+import { createApiPageError } from '../utils/api.js';
 import { decodeGlobalState } from '../utils/state.js';
 import { DEFAULT_API_BASE_URL, DEFAULT_MARKET_CREATOR_ADDRESS } from '../constants.js';
+
+const REWARD_MARKETS_PAGE_LIMIT = 300;
 
 /** Normalize a timestamp to seconds. If > 10 billion, assume milliseconds and convert. */
 const toSeconds = (ts: number): number => ts > 10_000_000_000 ? Math.floor(ts / 1000) : ts;
@@ -342,18 +345,22 @@ export const getRewardMarkets = async (
   }
 
   const baseUrl = config.apiBaseUrl ?? DEFAULT_API_BASE_URL;
+  const path = '/get-live-markets-cached';
   const markets: Market[] = [];
+  const seenCursors = new Set<string>();
   let cursor: string | undefined;
+  let page = 0;
 
   do {
-    const queryParams = new URLSearchParams({ limit: '500' });
+    page += 1;
+    const queryParams = new URLSearchParams({ limit: String(REWARD_MARKETS_PAGE_LIMIT) });
     if (cursor) queryParams.set('lastEvaluatedKey', cursor);
 
-    const url = `${baseUrl}/get-live-markets-cached?${queryParams.toString()}`;
+    const url = `${baseUrl}${path}?${queryParams.toString()}`;
     const response = await fetch(url, { headers: { 'x-api-key': config.apiKey } });
 
     if (!response.ok) {
-      throw new Error(`Alpha API error: ${response.status} ${response.statusText}`);
+      throw await createApiPageError(response, path, page, config.apiKey);
     }
 
     const data = await response.json();
@@ -365,6 +372,12 @@ export const getRewardMarkets = async (
     cursor = !Array.isArray(data) && typeof data.lastEvaluatedKey === 'string'
       ? data.lastEvaluatedKey
       : undefined;
+    if (cursor) {
+      if (seenCursors.has(cursor)) {
+        throw new Error(`Alpha API pagination error on ${path} (page ${page}): repeated lastEvaluatedKey`);
+      }
+      seenCursors.add(cursor);
+    }
   } while (cursor);
 
   return markets.filter((market) => hasRewardLiquidity(market));
